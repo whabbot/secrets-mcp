@@ -29,6 +29,9 @@ def mock_keyring(test_key):
     def delete_password(service, account):
         _store.pop((service, account), None)
 
+    # Patch at the keyring module level. This works because keychain.py uses
+    # `import keyring; keyring.get_password(...)` — attribute lookup on the
+    # module object — so replacing the attribute intercepts all calls.
     with (
         patch("keyring.get_password", side_effect=get_password),
         patch("keyring.set_password", side_effect=set_password),
