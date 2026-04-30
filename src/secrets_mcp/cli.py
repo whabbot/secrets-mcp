@@ -1,0 +1,86 @@
+import re
+import sys
+from pathlib import Path
+
+import click
+
+from secrets_mcp.exceptions import (
+    KeychainError,
+    KeyMissingError,
+    SecretNotFoundError,
+    StoreMissingError,
+    StoreVersionError,
+)
+from secrets_mcp.keychain import delete_key, generate_key, get_key, set_key
+from secrets_mcp.store import (
+    _store_path,
+    delete_secret,
+    get_secret,
+    init_store,
+    list_names,
+    set_secret,
+)
+from secrets_mcp.audit import _audit_path, read_log, log_access
+
+NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
+def _exit(msg: str, code: int) -> None:
+    click.echo(msg, err=True)
+    sys.exit(code)
+
+
+def _load_key() -> bytes:
+    try:
+        return get_key()
+    except KeyMissingError as e:
+        _exit(str(e), 2)
+    except KeychainError as e:
+        _exit(str(e), 3)
+
+
+def _validate_name(name: str) -> None:
+    if not NAME_RE.match(name):
+        raise click.ClickException("invalid name — must match [A-Z][A-Z0-9_]*")
+
+
+@click.group()
+@click.version_option(package_name="secrets-mcp")
+def main():
+    """Encrypted secrets for Claude Code sessions."""
+
+
+@main.command()
+@click.option("--force", is_flag=True, help="Overwrite existing store (re-generate key).")
+@click.option("--force-reset", is_flag=True, help="Delete store and key, start fresh.")
+@click.option("--rotate-key", is_flag=True, help="New key, re-encrypt existing store.")
+def init(force, force_reset, rotate_key):
+    """Initialize the encrypted store and Keychain key."""
+    store_path = _store_path()
+
+    if force_reset:
+        if store_path.exists():
+            store_path.unlink()
+        delete_key()
+        force = True
+
+    if rotate_key:
+        old_key = _load_key()
+        from secrets_mcp.store import _load_raw, _save_raw
+        store = _load_raw(old_key, store_path)
+        new_key = generate_key()
+        set_key(new_key)
+        _save_raw(new_key, store, store_path)
+        click.echo("Key rotated and store re-encrypted.")
+        return
+
+    new_key = generate_key()
+    try:
+        init_store(new_key, force=force)
+    except FileExistsError as e:
+        _exit(str(e), 2)
+
+    set_key(new_key)
+    click.echo(
+        "Store initialized. macOS will prompt for Keychain access — click 'Always Allow'."
+    )
