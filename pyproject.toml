@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "secrets-mcp"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.0",
+    "cryptography>=42.0",
+    "keyring>=25.0",
+    "click>=8.0",
+]
+
+[project.scripts]
+secrets-mcp = "secrets_mcp.cli:main"
+secrets-mcp-server = "secrets_mcp.server:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
