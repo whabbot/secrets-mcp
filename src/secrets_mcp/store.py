@@ -8,6 +8,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from secrets_mcp.exceptions import (
+    SecretNotFoundError,
     StoreMissingError,
     StoreVersionError,
 )
@@ -86,3 +87,33 @@ def init_store(key: bytes, path: Path | None = None, force: bool = False) -> Non
             f"store already exists at {p} — use --force to overwrite"
         )
     _save_raw(key, {"version": CURRENT_VERSION, "secrets": {}}, p)
+
+
+def get_secret(key: bytes, name: str, path: Path | None = None) -> str:
+    store = _load_raw(key, path)
+    if name not in store["secrets"]:
+        raise SecretNotFoundError(f"secret '{name}' not found")
+    return store["secrets"][name]
+
+
+def set_secret(key: bytes, name: str, value: str, path: Path | None = None) -> None:
+    p = path or _store_path()
+    with _lock():
+        store = _load_raw(key, p)
+        store["secrets"][name] = value
+        _save_raw(key, store, p)
+
+
+def delete_secret(key: bytes, name: str, path: Path | None = None) -> None:
+    p = path or _store_path()
+    with _lock():
+        store = _load_raw(key, p)
+        if name not in store["secrets"]:
+            raise SecretNotFoundError(f"secret '{name}' not found")
+        del store["secrets"][name]
+        _save_raw(key, store, p)
+
+
+def list_names(key: bytes, path: Path | None = None) -> list[str]:
+    store = _load_raw(key, path)
+    return sorted(store["secrets"].keys())

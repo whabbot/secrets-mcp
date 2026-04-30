@@ -1,8 +1,8 @@
 import os
 import pytest
 from cryptography.exceptions import InvalidTag
-from secrets_mcp.store import _encrypt, _decrypt, init_store, _load_raw
-from secrets_mcp.exceptions import StoreMissingError, StoreVersionError
+from secrets_mcp.store import _encrypt, _decrypt, init_store, _load_raw, get_secret, set_secret, delete_secret, list_names
+from secrets_mcp.exceptions import StoreMissingError, StoreVersionError, SecretNotFoundError
 
 
 def test_encrypt_decrypt_roundtrip(test_key, tmp_path):
@@ -60,3 +60,47 @@ def test_init_force_overwrites(test_key, tmp_path):
     init_store(test_key, path, force=True)  # should not raise
     store = _load_raw(test_key, path)
     assert store["secrets"] == {}
+
+
+def test_set_and_get_secret(test_key, tmp_path):
+    path = tmp_path / "store.json.enc"
+    init_store(test_key, path)
+    set_secret(test_key, "MY_TOKEN", "abc123", path)
+    assert get_secret(test_key, "MY_TOKEN", path) == "abc123"
+
+
+def test_get_missing_secret_raises(test_key, tmp_path):
+    path = tmp_path / "store.json.enc"
+    init_store(test_key, path)
+    with pytest.raises(SecretNotFoundError, match="MY_TOKEN"):
+        get_secret(test_key, "MY_TOKEN", path)
+
+
+def test_delete_secret(test_key, tmp_path):
+    path = tmp_path / "store.json.enc"
+    init_store(test_key, path)
+    set_secret(test_key, "MY_TOKEN", "abc123", path)
+    delete_secret(test_key, "MY_TOKEN", path)
+    with pytest.raises(SecretNotFoundError):
+        get_secret(test_key, "MY_TOKEN", path)
+
+
+def test_delete_missing_raises(test_key, tmp_path):
+    path = tmp_path / "store.json.enc"
+    init_store(test_key, path)
+    with pytest.raises(SecretNotFoundError):
+        delete_secret(test_key, "NOPE", path)
+
+
+def test_list_names_sorted(test_key, tmp_path):
+    path = tmp_path / "store.json.enc"
+    init_store(test_key, path)
+    set_secret(test_key, "ZEBRA", "z", path)
+    set_secret(test_key, "ALPHA", "a", path)
+    assert list_names(test_key, path) == ["ALPHA", "ZEBRA"]
+
+
+def test_list_names_empty(test_key, tmp_path):
+    path = tmp_path / "store.json.enc"
+    init_store(test_key, path)
+    assert list_names(test_key, path) == []
