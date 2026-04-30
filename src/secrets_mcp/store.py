@@ -8,7 +8,6 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from secrets_mcp.exceptions import (
-    SecretNotFoundError,
     StoreMissingError,
     StoreVersionError,
 )
