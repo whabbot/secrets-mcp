@@ -6,7 +6,7 @@ Encrypted secret storage for Claude Code. Secrets are AES-256-GCM encrypted on d
 
 ```bash
 cd /path/to/secrets-mcp
-pipx install --editable .
+uv tool install --editable .
 ```
 
 ## Quick start
