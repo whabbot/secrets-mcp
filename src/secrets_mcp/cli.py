@@ -84,3 +84,58 @@ def init(force, force_reset, rotate_key):
     click.echo(
         "Store initialized. macOS will prompt for Keychain access — click 'Always Allow'."
     )
+
+
+@main.command()
+@click.argument("name")
+@click.option("--force", is_flag=True, help="Overwrite if exists.")
+def add(name, force):
+    """Add a secret (value prompted, input hidden)."""
+    _validate_name(name)
+    key = _load_key()
+    value = click.prompt(f"Value for {name}", hide_input=True)
+    if not value:
+        _exit("value cannot be empty", 1)
+    if not force:
+        try:
+            get_secret(key, name)
+            _exit(f"secret '{name}' already exists — use --force to overwrite", 1)
+        except SecretNotFoundError:
+            pass
+    try:
+        set_secret(key, name, value)
+        click.echo(f"Added {name}.")
+    except StoreMissingError as e:
+        _exit(str(e), 2)
+
+
+@main.command()
+@click.argument("name")
+@click.option("--yes", is_flag=True, help="No-op; for script compat.")
+def rm(name, yes):
+    """Remove a secret."""
+    key = _load_key()
+    try:
+        delete_secret(key, name)
+        click.echo(f"Removed {name}.")
+    except SecretNotFoundError as e:
+        _exit(str(e), 1)
+    except StoreMissingError as e:
+        _exit(str(e), 2)
+
+
+@main.command("list")
+@click.option("--json", "as_json", is_flag=True, help="Output as JSON array.")
+def list_cmd(as_json):
+    """List secret names (values never shown)."""
+    key = _load_key()
+    try:
+        names = list_names(key)
+    except StoreMissingError as e:
+        _exit(str(e), 2)
+    if as_json:
+        import json
+        click.echo(json.dumps(names))
+    else:
+        for name in names:
+            click.echo(name)
