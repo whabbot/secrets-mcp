@@ -1,6 +1,6 @@
 import re
 import sys
-from pathlib import Path
+from typing import NoReturn
 
 import click
 
@@ -9,7 +9,6 @@ from secrets_mcp.exceptions import (
     KeyMissingError,
     SecretNotFoundError,
     StoreMissingError,
-    StoreVersionError,
 )
 from secrets_mcp.keychain import delete_key, generate_key, get_key, set_key
 from secrets_mcp.store import (
@@ -20,12 +19,11 @@ from secrets_mcp.store import (
     list_names,
     set_secret,
 )
-from secrets_mcp.audit import _audit_path, read_log, log_access
 
 NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
-def _exit(msg: str, code: int) -> None:
+def _exit(msg: str, code: int) -> NoReturn:
     click.echo(msg, err=True)
     sys.exit(code)
 

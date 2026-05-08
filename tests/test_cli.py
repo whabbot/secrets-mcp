@@ -60,7 +60,7 @@ class TestInit:
 
 
 class TestAdd:
-    def test_add_secret(self, runner, keyring_mock, tmp_path):
+    def test_add_secret(self, runner, keyring_mock):
         from secrets_mcp.cli import main
         runner.invoke(main, ["init"])
         result = runner.invoke(main, ["add", "MY_TOKEN"], input="abc123\n")
