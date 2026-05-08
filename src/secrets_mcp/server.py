@@ -63,8 +63,13 @@ def run_with_secrets(
     Prefer this over get_secret — the secret values never appear in the
     conversation transcript, only the subprocess output does.
 
+    The subprocess inherits the full parent environment (PATH, HOME, etc.) plus
+    the requested secrets. Other sensitive vars already in the parent environment
+    are also passed through; this is intentional so that tools like gh and aws
+    work without extra configuration.
+
     Args:
-        argv: Command and arguments as a list (no shell expansion).
+        argv: Command and arguments as a list (no shell expansion). Must be non-empty.
         secret_names: Names of secrets to inject as env vars.
         cwd: Working directory for the subprocess (default: current dir).
         stdin: Optional string to pass to the process on stdin.
@@ -73,11 +78,13 @@ def run_with_secrets(
     Returns:
         dict with stdout, stderr, exit_code, truncated keys.
     """
+    if not argv:
+        raise ValueError("argv must be non-empty")
     key = get_key()
     env = dict(os.environ)
     for name in secret_names:
         env[name] = store_get_secret(key, name)  # raises SecretNotFoundError if missing
-        log_access("run_with_secrets", name, argv0=argv[0] if argv else None)
+        log_access("run_with_secrets", name, argv0=argv[0])
 
     try:
         proc = subprocess.run(
@@ -99,6 +106,7 @@ def run_with_secrets(
             "truncated": trunc_out or trunc_err,
         }
     except subprocess.TimeoutExpired:
+        # subprocess.run() kills and waits on the child before re-raising
         return {
             "stdout": "",
             "stderr": f"subprocess timed out after {timeout_s}s",
