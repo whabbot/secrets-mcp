@@ -19,6 +19,7 @@ from secrets_mcp.store import (
     list_names,
     set_secret,
 )
+from secrets_mcp.audit import log_access, read_log
 
 NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
@@ -137,3 +138,59 @@ def list_cmd(as_json):
     else:
         for name in names:
             click.echo(name)
+
+
+@main.command()
+@click.argument("name")
+@click.option("--unsafe-stdout", is_flag=True, help="Print to TTY (unsafe).")
+def get(name, unsafe_stdout):
+    """Print a secret value to stdout (pipe-safe; refuses TTY by default)."""
+    if sys.stdout.isatty() and not unsafe_stdout:
+        _exit(
+            f"refusing to print to a terminal — use: secrets-mcp get {name} | pbcopy\n"
+            "or pass --unsafe-stdout to override.",
+            1,
+        )
+    key = _load_key()
+    try:
+        value = get_secret(key, name)
+        log_access("get_secret", name)
+    except SecretNotFoundError as e:
+        _exit(str(e), 1)
+    except StoreMissingError as e:
+        _exit(str(e), 2)
+    click.echo(value, nl=False)
+
+
+@main.command()
+@click.option("--raw", is_flag=True, help="Emit raw JSONL instead of pretty output.")
+def log(raw):
+    """Show the secret access audit log."""
+    entries = read_log()
+    if not entries:
+        if not raw:
+            click.echo("(no entries)")
+        return
+    if raw:
+        import json
+        for entry in entries:
+            click.echo(json.dumps(entry))
+    else:
+        for e in entries:
+            ts = e.get("ts", "?")
+            tool = e.get("tool", "?")
+            secret = e.get("secret", "?")
+            argv0 = e.get("argv0")
+            via = f" via {argv0}" if argv0 else ""
+            click.echo(f"{ts}  {tool}({secret}){via}")
+
+
+@main.command()
+@click.option("--yes", is_flag=True, required=True, help="Confirm deletion of store and key.")
+def destroy(yes):
+    """Delete the encrypted store and remove the Keychain key."""
+    store_path = _store_path()
+    if store_path.exists():
+        store_path.unlink()
+    delete_key()
+    click.echo("Store and Keychain entry deleted.")

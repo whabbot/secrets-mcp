@@ -133,3 +133,69 @@ class TestList:
         result = runner.invoke(main, ["list"])
         assert result.exit_code == 0
         assert result.output.strip() == ""
+
+
+class TestGet:
+    def test_get_piped_stdout(self, runner, keyring_mock):
+        from secrets_mcp.cli import main
+        runner.invoke(main, ["init"])
+        runner.invoke(main, ["add", "MY_TOKEN"], input="abc123\n")
+        # CliRunner stdout is not a real TTY, so get should print value
+        result = runner.invoke(main, ["get", "MY_TOKEN"])
+        assert result.exit_code == 0
+        assert result.output.strip() == "abc123"
+
+    def test_get_missing_fails(self, runner, keyring_mock):
+        from secrets_mcp.cli import main
+        runner.invoke(main, ["init"])
+        result = runner.invoke(main, ["get", "NOPE"])
+        assert result.exit_code == 1
+
+    def test_get_tty_refuses_without_flag(self, runner, keyring_mock):
+        from secrets_mcp.cli import main
+        from unittest.mock import patch, MagicMock
+        runner.invoke(main, ["init"])
+        runner.invoke(main, ["add", "MY_TOKEN"], input="abc123\n")
+        tty_stdout = MagicMock()
+        tty_stdout.isatty.return_value = True
+        with patch("secrets_mcp.cli.sys") as mock_sys:
+            mock_sys.stdout = tty_stdout
+            mock_sys.exit.side_effect = lambda code: (_ for _ in ()).throw(SystemExit(code))
+            result = runner.invoke(main, ["get", "MY_TOKEN"])
+        assert result.exit_code != 0
+
+
+class TestLog:
+    def test_log_empty(self, runner, keyring_mock):
+        from secrets_mcp.cli import main
+        runner.invoke(main, ["init"])
+        result = runner.invoke(main, ["log"])
+        assert result.exit_code == 0
+
+    def test_log_raw(self, runner, keyring_mock):
+        import json
+        from secrets_mcp.cli import main
+        runner.invoke(main, ["init"])
+        runner.invoke(main, ["add", "MY_TOKEN"], input="x\n")
+        runner.invoke(main, ["get", "MY_TOKEN"])
+        result = runner.invoke(main, ["log", "--raw"])
+        assert result.exit_code == 0
+        # Should be valid JSONL
+        for line in result.output.strip().splitlines():
+            json.loads(line)
+
+
+class TestDestroy:
+    def test_destroy_removes_store_and_key(self, runner, keyring_mock, tmp_path):
+        from secrets_mcp.cli import main
+        runner.invoke(main, ["init"])
+        result = runner.invoke(main, ["destroy", "--yes"])
+        assert result.exit_code == 0
+        store_file = tmp_path / "secrets-mcp" / "store.json.enc"
+        assert not store_file.exists()
+
+    def test_destroy_requires_yes(self, runner, keyring_mock):
+        from secrets_mcp.cli import main
+        runner.invoke(main, ["init"])
+        result = runner.invoke(main, ["destroy"])
+        assert result.exit_code != 0
