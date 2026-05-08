@@ -16,14 +16,10 @@ mcp = FastMCP(
 )
 
 
-def _key() -> bytes:
-    return get_key()
-
-
 @mcp.tool()
 def list_secret_names() -> list[str]:
     """List the names of all stored secrets. Values are never returned."""
-    return list_names(_key())
+    return list_names(get_key())
 
 
 @mcp.tool()
@@ -34,7 +30,7 @@ def get_secret(name: str) -> str:
     to a subprocess — that keeps the value out of the conversation transcript.
     Use this tool only when you genuinely need the value itself.
     """
-    value = store_get_secret(_key(), name)
+    value = store_get_secret(get_key(), name)
     log_access("get_secret", name)
     return value
 
