@@ -9,7 +9,7 @@ def runner():
 
 
 @pytest.fixture
-def keyring_mock(test_key):
+def keyring_mock():
     """Mock keyring for CLI tests."""
     _store: dict = {}
 
@@ -153,14 +153,9 @@ class TestGet:
 
     def test_get_tty_refuses_without_flag(self, runner, keyring_mock):
         from secrets_mcp.cli import main
-        from unittest.mock import patch, MagicMock
         runner.invoke(main, ["init"])
         runner.invoke(main, ["add", "MY_TOKEN"], input="abc123\n")
-        tty_stdout = MagicMock()
-        tty_stdout.isatty.return_value = True
-        with patch("secrets_mcp.cli.sys") as mock_sys:
-            mock_sys.stdout = tty_stdout
-            mock_sys.exit.side_effect = lambda code: (_ for _ in ()).throw(SystemExit(code))
+        with patch("secrets_mcp.cli._is_stdout_tty", return_value=True):
             result = runner.invoke(main, ["get", "MY_TOKEN"])
         assert result.exit_code != 0
 
@@ -171,6 +166,7 @@ class TestLog:
         runner.invoke(main, ["init"])
         result = runner.invoke(main, ["log"])
         assert result.exit_code == 0
+        assert "(no entries)" in result.output
 
     def test_log_raw(self, runner, keyring_mock):
         import json

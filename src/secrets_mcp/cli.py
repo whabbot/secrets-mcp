@@ -36,6 +36,11 @@ def _load_key() -> bytes:
         _exit(str(e), 2)
     except KeychainError as e:
         _exit(str(e), 3)
+    raise AssertionError("unreachable")
+
+
+def _is_stdout_tty() -> bool:
+    return sys.stdout.isatty()
 
 
 def _validate_name(name: str) -> None:
@@ -145,7 +150,7 @@ def list_cmd(as_json):
 @click.option("--unsafe-stdout", is_flag=True, help="Print to TTY (unsafe).")
 def get(name, unsafe_stdout):
     """Print a secret value to stdout (pipe-safe; refuses TTY by default)."""
-    if sys.stdout.isatty() and not unsafe_stdout:
+    if _is_stdout_tty() and not unsafe_stdout:
         _exit(
             f"refusing to print to a terminal — use: secrets-mcp get {name} | pbcopy\n"
             "or pass --unsafe-stdout to override.",
@@ -155,11 +160,11 @@ def get(name, unsafe_stdout):
     try:
         value = get_secret(key, name)
         log_access("get_secret", name)
+        click.echo(value, nl=False)
     except SecretNotFoundError as e:
         _exit(str(e), 1)
     except StoreMissingError as e:
         _exit(str(e), 2)
-    click.echo(value, nl=False)
 
 
 @main.command()
@@ -176,11 +181,11 @@ def log(raw):
         for entry in entries:
             click.echo(json.dumps(entry))
     else:
-        for e in entries:
-            ts = e.get("ts", "?")
-            tool = e.get("tool", "?")
-            secret = e.get("secret", "?")
-            argv0 = e.get("argv0")
+        for entry in entries:
+            ts = entry.get("ts", "?")
+            tool = entry.get("tool", "?")
+            secret = entry.get("secret", "?")
+            argv0 = entry.get("argv0")
             via = f" via {argv0}" if argv0 else ""
             click.echo(f"{ts}  {tool}({secret}){via}")
 
